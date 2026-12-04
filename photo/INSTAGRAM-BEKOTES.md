@@ -48,7 +48,7 @@ A posztok kategóriáját az oldal a hashtagekből és a leírásból találja k
 | Frissítés | naponta 1× | óránként |
 | Lekérés / hó | 1 200 | több |
 
-- **6 poszt:** a régebbi kedvenceket a `localPosts` listába lehet felvenni (képek az `photo/img/` mappába). Ezek a feed után jelennek meg, és a több képes posztok itt is lapozhatók.
+- **6 poszt:** a régebbi kedvenceket a `photo/img/` almappáiba lehet tenni (lásd `KEPEK-FELTOLTESE.md`). Ezek a feed után jelennek meg, és itt is lapozhatók.
 - **1 200 lekérés:** a látogató böngészője 6 órára megjegyzi a feedet (`cacheHours`), így egy látogató általában csak 1 lekérést használ el. Ha a keret elfogy, a hónap végéig a saját képek, illetve a mintaképek jelennek meg.
 
 ## Élesítés

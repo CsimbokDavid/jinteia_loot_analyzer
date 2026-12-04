@@ -43,8 +43,10 @@
   const CATS = {
     portre: "Portré",
     paros: "Páros",
+    eskuvo: "Esküvő",
     csoport: "Csoportos",
     rendezveny: "Rendezvény",
+    auto: "Autó & Motor",
     sport: "Sport",
     allat: "Állatos",
   };
@@ -52,7 +54,9 @@
   // Hashtag / kulcsszó alapján kategória (Behold módban a poszt szövegéből)
   const guessCat = (text = "") => {
     const t = text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    if (/eskuvo|wedding|menyasszony|volegeny/.test(t)) return "eskuvo";
     if (/paros|jegyes|couple|szerelm/.test(t)) return "paros";
+    if (/\bauto|\bmotor|bmw|jarmu|\bcar\b|bike|veteran/.test(t)) return "auto";
     if (/csoport|baratnok|baratok|group|csalad/.test(t)) return "csoport";
     if (/rendezveny|szindarab|eskuvo|event|szinhaz|konce/.test(t)) return "rendezveny";
     if (/sport|meccs|verseny|edzes/.test(t)) return "sport";
@@ -111,6 +115,103 @@
     link: p.link || `https://www.instagram.com/${CFG.instagramHandle || ""}/`,
   })).filter((p) => p.images.length);
 
+  /* ============================================================
+     MAPPA-ALAPÚ POSZTOK: photo/img/<mappa>/ = 1 poszt
+     - a mappában lévő képek névsorrendben = lapozási sorrend
+     - desc.txt: 1. sor(ok) = leírás, opcionálisan
+         kategoria: paros     link: https://www.instagram.com/p/...
+     - a mappák névsorrendje adja a posztok sorrendjét
+       (folderOrder: "desc" → a legnagyobb szám kerül előre)
+     Felderítés: helyi szerveren a mappalistából, GitHub Pages-en
+     a GitHub API-ból (1 lekérés / látogató / óra, gyorsítótárazva).
+     ============================================================ */
+  const IMG_RE = /\.(jpe?g|png|webp|avif|gif)$/i;
+  const byName = (a, b) => a.localeCompare(b, "hu", { numeric: true, sensitivity: "base" });
+  const POSTS_DIR = (CFG.postsFolder || "photo/img/").replace(/\/?$/, "/");
+
+  // a) Helyi fejlesztői szerver (pl. python -m http.server) mappalistája
+  async function listDir(path) {
+    const res = await fetch(path, { cache: "no-cache" });
+    if (!res.ok || !(res.headers.get("content-type") || "").includes("text/html")) throw new Error("nincs lista");
+    const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+    return [...doc.querySelectorAll("a[href]")]
+      .map((a) => a.getAttribute("href"))
+      .filter((h) => h && !/^(\.\.?\/|\/|\?|#|[a-z]+:)/i.test(h))
+      .map((h) => decodeURIComponent(h));
+  }
+  async function foldersFromListing() {
+    const dirs = (await listDir(POSTS_DIR)).filter((h) => h.endsWith("/")).map((h) => h.slice(0, -1));
+    if (!dirs.length) throw new Error("üres lista");
+    const out = {};
+    await Promise.all(dirs.map(async (d) => { out[d] = await listDir(POSTS_DIR + encodeURIComponent(d) + "/"); }));
+    return out;
+  }
+
+  // b) GitHub Pages: a repó fájllistája a GitHub API-ból
+  async function foldersFromGitHub() {
+    const gh = CFG.github || {};
+    if (!gh.owner || !gh.repo) throw new Error("nincs GitHub beállítás");
+    const key = `dl-gh-tree:${gh.owner}/${gh.repo}@${gh.branch || "main"}`;
+    try {
+      const c = JSON.parse(localStorage.getItem(key) || "null");
+      if (c && Date.now() - c.t < (CFG.folderCacheMinutes || 60) * 60000) return c.data;
+    } catch (e) {}
+    const res = await fetch(`https://api.github.com/repos/${gh.owner}/${gh.repo}/git/trees/${encodeURIComponent(gh.branch || "main")}?recursive=1`);
+    if (!res.ok) throw new Error("GitHub API " + res.status);
+    const out = {};
+    (await res.json()).tree.forEach((n) => {
+      if (n.type !== "blob" || !n.path.startsWith(POSTS_DIR)) return;
+      const parts = n.path.slice(POSTS_DIR.length).split("/");
+      if (parts.length !== 2) return;
+      (out[parts[0]] = out[parts[0]] || []).push(parts[1]);
+    });
+    try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), data: out })); } catch (e) {}
+    return out;
+  }
+
+  const parseDesc = (txt = "") => {
+    const meta = {}, lines = [];
+    txt.replace(/^﻿/, "").split(/\r?\n/).forEach((l) => {
+      const m = l.match(/^\s*(kategoria|kategória|category|link)\s*:\s*(.+)$/i);
+      if (m) meta[m[1].toLowerCase().startsWith("link") ? "link" : "cat"] = m[2].trim();
+      else if (l.trim()) lines.push(l.trim());
+    });
+    return { caption: lines.join(" "), ...meta };
+  };
+  const catKey = (v = "") => {
+    const t = v.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    return CATS[t] ? t : guessCat(t);
+  };
+
+  async function loadFolderPosts() {
+    let tree;
+    try { tree = await foldersFromListing(); }
+    catch (e) {
+      try { tree = await foldersFromGitHub(); }
+      catch (err) { console.info("Mappa-posztok nem érhetők el:", err.message); return []; }
+    }
+    const names = Object.keys(tree).sort(byName);
+    if ((CFG.folderOrder || "desc") === "desc") names.reverse();
+    const posts = await Promise.all(names.map(async (dir) => {
+      const files = tree[dir];
+      const imgs = files.filter((f) => IMG_RE.test(f)).sort(byName);
+      if (!imgs.length) return null;
+      const base = POSTS_DIR + encodeURIComponent(dir) + "/";
+      let d = {};
+      if (files.some((f) => f.toLowerCase() === "desc.txt")) {
+        try { const r = await fetch(base + "desc.txt", { cache: "no-cache" }); if (r.ok) d = parseDesc(await r.text()); } catch (e) {}
+      }
+      return {
+        images: imgs.map((f) => base + encodeURIComponent(f)),
+        thumb: base + encodeURIComponent(imgs[0]),
+        caption: d.caption || "",
+        cat: d.cat ? catKey(d.cat) : guessCat(d.caption || dir),
+        link: d.link || `https://www.instagram.com/${CFG.instagramHandle || ""}/`,
+      };
+    }));
+    return posts.filter(Boolean);
+  }
+
   /* ---- Feed lekérés böngésző-gyorsítótárral (spórol a Behold kerettel) ---- */
   const CACHE_KEY = "dl-ig-feed";
   const CACHE_MS = (CFG.cacheHours || 6) * 3600 * 1000;
@@ -167,7 +268,7 @@
   };
 
   (async function init() {
-    const local = normalizeLocal(CFG.localPosts);
+    const local = (await loadFolderPosts()).concat(normalizeLocal(CFG.localPosts));
     if (CFG.beholdFeedUrl) {
       try {
         const list = normalizeBehold(await loadFeed(CFG.beholdFeedUrl));

@@ -3,14 +3,25 @@
    Részletes útmutató: photo/INSTAGRAM-BEKOTES.md
    ============================================================
 
-   Sorrend: 1) Behold feed (+ saját képek a végén)
-            2) csak saját képek
+   Sorrend: 1) Behold feed (+ mappás és saját képek a végén)
+            2) mappás posztok (photo/img/<mappa>/) + localPosts
             3) kézzel beágyazott Instagram posztok
             4) demó mintaképek, ha semmi nincs kitöltve
    ============================================================ */
 
 window.SITE_CONFIG = {
   instagramHandle: "throughdorothyslens",
+
+  // MAPPÁS POSZTOK – minden almappa a photo/img/-ben 1 lapozható poszt.
+  // Új poszt: új mappa (pl. "13-nyari-portre") képekkel + desc.txt, commit, push.
+  //   desc.txt:  1. sor = leírás
+  //              kategoria: portre | paros | eskuvo | csoport | rendezveny | auto | sport | allat
+  //              link: https://www.instagram.com/p/XXXXXXXXXXX/   (nem kötelező)
+  postsFolder: "photo/img/",
+  folderOrder: "desc",          // "desc": a legnagyobb számú mappa kerül előre
+  // Élő oldalon (GitHub Pages) innen olvassa ki a mappák listáját:
+  github: { owner: "CsimbokDavid", repo: "jinteia_loot_analyzer", branch: "main" },
+  folderCacheMinutes: 60,       // ennyi ideig jegyzi meg a látogató böngészője
 
   // 1) AUTOMATIKUS: a Behold.so-ban kapott JSON feed link, pl.
   //    "https://feeds.behold.so/AbCdEf123456"
@@ -23,8 +34,8 @@ window.SITE_CONFIG = {
 
   // SAJÁT KÉPEK: a Behold ingyenes csomag csak a 6 legfrissebb posztot
   // adja – ezeket a régebbi kedvenceket a feed UTÁN teszi a portfólióba.
-  // Képek az photo/img/ mappába; a több képes posztok itt is lapozhatók.
-  // cat: portre | paros | csoport | rendezveny | sport | allat
+  // (A mappás megoldás egyszerűbb – ez csak kézi, egyedi esetekre kell.)
+  // cat: portre | paros | eskuvo | csoport | rendezveny | auto | sport | allat
   localPosts: [
     // {
     //   caption: "Naplemente a réten",
